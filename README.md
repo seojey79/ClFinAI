@@ -24,6 +24,22 @@ Open [http://localhost:3000](http://localhost:3000) with your browser to see the
 
 You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
 
+## Java API Server (no Maven/Gradle required)
+
+This repo includes a minimal Java 17 API server under `java-server/` so you can use Java alongside the Next.js app without installing Maven/Gradle.
+
+### Run (PowerShell)
+
+```powershell
+Set-Location .\java-server
+.\run.ps1
+```
+
+### Endpoints
+
+- `GET http://localhost:8080/api/health`
+- `GET http://localhost:8080/api/stock/today` (demo payload)
+
 ## Learn More
 
 To learn more, take a look at the following resources:
