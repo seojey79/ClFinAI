@@ -58,14 +58,7 @@ export default function FinancialDashboard() {
 
             <KoreanStockOverview />
             
-            <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
-              <div className="lg:col-span-3">
-                <SpendingChart />
-              </div>
-              <div className="lg:col-span-2">
-                <RecentTransactions />
-              </div>
-            </div>
+            {/* 개인 금융 요약/거래/지출 흐름은 '맞춤 추천 > 이용 추이'로 이동 */}
           </TabsContent>
 
           {/* User Recommendations Tab */}
@@ -110,6 +103,14 @@ export default function FinancialDashboard() {
               <TabsContent value="trends" className="mt-6">
                 <div className="space-y-6">
                   <AccountSummary />
+                  <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+                    <div className="lg:col-span-3">
+                      <SpendingChart />
+                    </div>
+                    <div className="lg:col-span-2">
+                      <RecentTransactions />
+                    </div>
+                  </div>
                   <UsageTrends />
                 </div>
               </TabsContent>

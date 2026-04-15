@@ -1,10 +1,12 @@
 "use client"
 
+import { useEffect, useMemo, useState } from "react"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
-import { ArrowDownRight, ArrowUpRight, LineChart } from "lucide-react"
+import { Button } from "@/components/ui/button"
+import { ArrowDownRight, ArrowUpRight, LineChart, RefreshCw } from "lucide-react"
 
 /** 데모용 시세·거래 정보 (실서비스에서는 API로 교체) */
 const INDEX_SNAPSHOT = [
@@ -19,7 +21,7 @@ const INVESTOR_FLOW = [
   { label: "개인", value: -788, unit: "억원", note: "순매도" },
 ] as const
 
-const LEADING_STOCKS = [
+const LEADING_STOCKS_FALLBACK = [
   { name: "삼성전자", code: "005930", price: 71200, change: 800, changePercent: 1.14, volume: 12450 },
   { name: "SK하이닉스", code: "000660", price: 198500, change: -2500, changePercent: -1.25, volume: 3210 },
   { name: "LG에너지솔루션", code: "373220", price: 385000, change: 5000, changePercent: 1.32, volume: 890 },
@@ -35,6 +37,42 @@ function formatWon(n: number) {
   return n.toLocaleString("ko-KR")
 }
 
+type Top10Item = {
+  code: string
+  name: string
+  price: number
+  change: number
+  changePercent: number
+  volume: number
+}
+
+type Top100Response = {
+  asOf: string
+  items: Top10Item[]
+}
+
+type TopState =
+  | { status: "idle" | "loading"; data?: undefined; error?: undefined }
+  | { status: "success"; data: Top100Response; error?: undefined }
+  | { status: "error"; data?: undefined; error: string }
+
+type SortKey = "change" | "changePercent" | "volume"
+type SortDir = "asc" | "desc"
+
+function formatAsOf(iso: string) {
+  const d = new Date(iso)
+  if (Number.isNaN(d.getTime())) return iso
+  return new Intl.DateTimeFormat("ko-KR", {
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).format(d)
+}
+
 export function KoreanStockOverview() {
   const asOfLabel = new Date().toLocaleDateString("ko-KR", {
     year: "numeric",
@@ -42,6 +80,63 @@ export function KoreanStockOverview() {
     day: "numeric",
     weekday: "long",
   })
+
+  const [topState, setTopState] = useState<TopState>({ status: "idle" })
+  const [sortKey, setSortKey] = useState<SortKey>("volume")
+  const [sortDir, setSortDir] = useState<SortDir>("desc")
+
+  useEffect(() => {
+    let cancelled = false
+
+    const load = async () => {
+      if (!cancelled) setTopState({ status: "loading" })
+      try {
+        const res = await fetch("http://localhost:8080/api/stock/top100", { cache: "no-store" })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const json = (await res.json()) as Top100Response
+        if (!cancelled) setTopState({ status: "success", data: json })
+      } catch (e) {
+        const message = e instanceof Error ? e.message : "unknown error"
+        if (!cancelled) setTopState({ status: "error", error: message })
+      }
+    }
+
+    load()
+    const id = window.setInterval(load, 5 * 60 * 1000)
+
+    return () => {
+      cancelled = true
+      window.clearInterval(id)
+    }
+  }, [])
+
+  const allItems = useMemo(() => {
+    return topState.status === "success" && topState.data.items.length
+      ? topState.data.items
+      : [...LEADING_STOCKS_FALLBACK]
+  }, [topState])
+
+  const top10 = useMemo(() => {
+    const sorted = [...allItems].sort((a, b) => {
+      const av = a[sortKey] ?? 0
+      const bv = b[sortKey] ?? 0
+      return sortDir === "asc" ? av - bv : bv - av
+    })
+    return sorted.slice(0, 10)
+  }, [allItems, sortKey, sortDir])
+
+  const setSort = (key: SortKey) => {
+    if (key === sortKey) setSortDir((d) => (d === "asc" ? "desc" : "asc"))
+    else {
+      setSortKey(key)
+      setSortDir("desc")
+    }
+  }
+
+  const sortLabel = (key: SortKey) => {
+    if (key !== sortKey) return "정렬"
+    return sortDir === "asc" ? "오름차순" : "내림차순"
+  }
 
   return (
     <Card className="bg-card border-border">
@@ -53,12 +148,47 @@ export function KoreanStockOverview() {
             </div>
             <div>
               <CardTitle className="text-lg font-semibold text-foreground">금일 한국 주식 거래 정보</CardTitle>
-              <CardDescription className="mt-0.5">{asOfLabel ? `기준일 · ${asOfLabel}` : "기준일 로딩 중…"}</CardDescription>
+              <CardDescription className="mt-0.5">
+                {topState.status === "success"
+                  ? `기준: ${formatAsOf(topState.data.asOf)}`
+                  : asOfLabel
+                    ? `기준일: ${asOfLabel}`
+                    : "기준일 로딩 중…"}
+              </CardDescription>
             </div>
           </div>
-          <Badge variant="secondary" className="w-fit text-xs font-normal">
-            장 마감 기준 요약
-          </Badge>
+          <div className="flex items-center gap-2">
+            <Badge variant="secondary" className="w-fit text-xs font-normal">
+              {topState.status === "loading"
+                ? "시세 불러오는 중…"
+                : topState.status === "error"
+                  ? "Java 배치 연결 실패(임시 데이터)"
+                  : topState.status === "success"
+                    ? "5분마다 자동 갱신"
+                    : "대기 중"}
+            </Badge>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="h-8 gap-2"
+              onClick={async () => {
+                setTopState({ status: "loading" })
+                try {
+                  const res = await fetch("http://localhost:8080/api/stock/top100", { cache: "no-store" })
+                  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                  const json = (await res.json()) as Top100Response
+                  setTopState({ status: "success", data: json })
+                } catch (e) {
+                  const message = e instanceof Error ? e.message : "unknown error"
+                  setTopState({ status: "error", error: message })
+                }
+              }}
+            >
+              <RefreshCw className="h-4 w-4" />
+              즉시 갱신
+            </Button>
+          </div>
         </div>
       </CardHeader>
       <CardContent className="space-y-6">
@@ -137,19 +267,51 @@ export function KoreanStockOverview() {
         <Separator />
 
         <div>
-          <h3 className="mb-3 text-sm font-medium text-muted-foreground">주요 종목 시세</h3>
+          <h3 className="mb-3 text-sm font-medium text-muted-foreground">
+            주요 종목 시세 (시총 상위 100개 기준 · 정렬 후 상위 10개 표시)
+          </h3>
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
                 <TableHead className="w-[140px]">종목명</TableHead>
                 <TableHead className="text-right">종가</TableHead>
-                <TableHead className="text-right">전일대비</TableHead>
-                <TableHead className="text-right">등락률</TableHead>
-                <TableHead className="hidden text-right sm:table-cell">거래량 (만주)</TableHead>
+                <TableHead className="text-right">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 text-right text-sm font-medium text-foreground/90 hover:text-foreground"
+                    onClick={() => setSort("change")}
+                    title={`전일대비 ${sortLabel("change")}`}
+                  >
+                    전일대비
+                    {sortKey === "change" ? (sortDir === "asc" ? " ▲" : " ▼") : ""}
+                  </button>
+                </TableHead>
+                <TableHead className="text-right">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 text-right text-sm font-medium text-foreground/90 hover:text-foreground"
+                    onClick={() => setSort("changePercent")}
+                    title={`등락률 ${sortLabel("changePercent")}`}
+                  >
+                    등락률
+                    {sortKey === "changePercent" ? (sortDir === "asc" ? " ▲" : " ▼") : ""}
+                  </button>
+                </TableHead>
+                <TableHead className="hidden text-right sm:table-cell">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 text-right text-sm font-medium text-foreground/90 hover:text-foreground"
+                    onClick={() => setSort("volume")}
+                    title={`거래량 ${sortLabel("volume")}`}
+                  >
+                    거래량
+                    {sortKey === "volume" ? (sortDir === "asc" ? " ▲" : " ▼") : ""}
+                  </button>
+                </TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              {LEADING_STOCKS.map((s) => {
+              {top10.map((s) => {
                 const up = s.change >= 0
                 return (
                   <TableRow key={s.code}>
@@ -167,7 +329,7 @@ export function KoreanStockOverview() {
                       {s.changePercent.toFixed(2)}%
                     </TableCell>
                     <TableCell className="hidden text-right tabular-nums text-muted-foreground sm:table-cell">
-                      {s.volume.toLocaleString("ko-KR")}
+                      {(s.volume ?? 0).toLocaleString("ko-KR")}
                     </TableCell>
                   </TableRow>
                 )

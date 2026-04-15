@@ -7,8 +7,8 @@ $out = Join-Path $root "out"
 if (!(Test-Path $out)) { New-Item -ItemType Directory -Path $out | Out-Null }
 
 Write-Host "Compiling Java sources..." -ForegroundColor Cyan
-javac -encoding UTF-8 -d $out (Join-Path $src "Main.java")
+javac -encoding UTF-8 -d $out (Join-Path $src "FinStockInfo.java")
 
 Write-Host "Starting Java API server on :8080 ..." -ForegroundColor Cyan
-java -cp $out Main --port 8080
+java -cp $out FinStockInfo --port 8080
 
