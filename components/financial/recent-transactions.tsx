@@ -2,47 +2,47 @@
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
-import { ArrowUpRight, ArrowDownLeft, MoreHorizontal } from "lucide-react"
+import { ArrowUpRight, ArrowDownLeft } from "lucide-react"
 
 const transactions = [
   {
     id: 1,
-    name: "Amazon Shopping",
-    category: "Shopping",
+    name: "아마존 쇼핑",
+    category: "쇼핑",
     amount: -156.99,
-    date: "Today, 2:30 PM",
+    date: "오늘 오후 2:30",
     icon: "🛒",
   },
   {
     id: 2,
-    name: "Salary Deposit",
-    category: "Income",
+    name: "급여 입금",
+    category: "수입",
     amount: 5200.00,
-    date: "Today, 9:00 AM",
+    date: "오늘 오전 9:00",
     icon: "💰",
   },
   {
     id: 3,
-    name: "Netflix Subscription",
-    category: "Entertainment",
+    name: "넷플릭스 구독",
+    category: "엔터테인먼트",
     amount: -15.99,
-    date: "Yesterday",
+    date: "어제",
     icon: "🎬",
   },
   {
     id: 4,
-    name: "Coffee Shop",
-    category: "Food & Drink",
+    name: "카페",
+    category: "식음료",
     amount: -8.50,
-    date: "Yesterday",
+    date: "어제",
     icon: "☕",
   },
   {
     id: 5,
-    name: "Freelance Payment",
-    category: "Income",
+    name: "프리랜서 정산",
+    category: "수입",
     amount: 850.00,
-    date: "Apr 12",
+    date: "4월 12일",
     icon: "💼",
   },
 ]
@@ -51,9 +51,9 @@ export function RecentTransactions() {
   return (
     <Card className="bg-card border-border">
       <CardHeader className="flex flex-row items-center justify-between pb-2">
-        <CardTitle className="text-lg font-semibold text-foreground">Recent Transactions</CardTitle>
+        <CardTitle className="text-lg font-semibold text-foreground">최근 거래</CardTitle>
         <Button variant="ghost" size="sm" className="text-muted-foreground hover:text-foreground">
-          View All
+          전체 보기
         </Button>
       </CardHeader>
       <CardContent className="space-y-3">

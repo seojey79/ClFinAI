@@ -1,14 +1,17 @@
 import type { Metadata } from 'next'
-import { Geist, Geist_Mono } from 'next/font/google'
+import { Noto_Sans_KR } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
 import './globals.css'
 
-const _geist = Geist({ subsets: ["latin"] });
-const _geistMono = Geist_Mono({ subsets: ["latin"] });
+const notoSansKr = Noto_Sans_KR({
+  subsets: ['latin'],
+  weight: ['400', '500', '600', '700'],
+})
 
 export const metadata: Metadata = {
-  title: 'FinanceHub - Financial Dashboard',
-  description: 'Track your finances, get personalized recommendations, and manage your spending',
+  title: '파이낸스허브 - 금융 대시보드',
+  description:
+    '자산과 지출을 한눈에 보고, 맞춤 추천과 쇼핑 혜택을 관리하세요.',
   generator: 'v0.app',
   icons: {
     icon: [
@@ -35,8 +38,8 @@ export default function RootLayout({
   children: React.ReactNode
 }>) {
   return (
-    <html lang="en" className="bg-background">
-      <body className="font-sans antialiased">
+    <html lang="ko" className="bg-background">
+      <body className={`${notoSansKr.className} antialiased`}>
         {children}
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>

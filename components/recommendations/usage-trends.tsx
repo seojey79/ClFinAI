@@ -3,52 +3,46 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell, PieChart, Pie } from "recharts"
+import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, Cell } from "recharts"
 import { ArrowUpRight, ArrowDownRight, ShoppingBag, Utensils, Car, Zap, Smartphone, Film } from "lucide-react"
 
 const categoryData = [
-  { name: "Shopping", value: 2450, percentage: 35, trend: "+12%", icon: ShoppingBag, color: "oklch(0.72 0.14 155)" },
-  { name: "Food", value: 1820, percentage: 26, trend: "+5%", icon: Utensils, color: "oklch(0.65 0.18 30)" },
-  { name: "Transport", value: 980, percentage: 14, trend: "-8%", icon: Car, color: "oklch(0.55 0.12 250)" },
-  { name: "Utilities", value: 650, percentage: 9, trend: "+2%", icon: Zap, color: "oklch(0.75 0.15 85)" },
-  { name: "Digital", value: 720, percentage: 10, trend: "+18%", icon: Smartphone, color: "oklch(0.60 0.16 320)" },
-  { name: "Entertainment", value: 380, percentage: 6, trend: "-3%", icon: Film, color: "oklch(0.50 0.10 200)" },
+  { name: "쇼핑", value: 2450, percentage: 35, trend: "+12%", icon: ShoppingBag, color: "oklch(0.72 0.14 155)" },
+  { name: "식비", value: 1820, percentage: 26, trend: "+5%", icon: Utensils, color: "oklch(0.65 0.18 30)" },
+  { name: "교통", value: 980, percentage: 14, trend: "-8%", icon: Car, color: "oklch(0.55 0.12 250)" },
+  { name: "공과금", value: 650, percentage: 9, trend: "+2%", icon: Zap, color: "oklch(0.75 0.15 85)" },
+  { name: "디지털", value: 720, percentage: 10, trend: "+18%", icon: Smartphone, color: "oklch(0.60 0.16 320)" },
+  { name: "엔터테인먼트", value: 380, percentage: 6, trend: "-3%", icon: Film, color: "oklch(0.50 0.10 200)" },
 ]
 
 const weeklyData = [
-  { day: "Mon", amount: 420 },
-  { day: "Tue", amount: 380 },
-  { day: "Wed", amount: 560 },
-  { day: "Thu", amount: 290 },
-  { day: "Fri", amount: 680 },
-  { day: "Sat", amount: 890 },
-  { day: "Sun", amount: 450 },
+  { day: "월", amount: 420 },
+  { day: "화", amount: 380 },
+  { day: "수", amount: 560 },
+  { day: "목", amount: 290 },
+  { day: "금", amount: 680 },
+  { day: "토", amount: 890 },
+  { day: "일", amount: 450 },
 ]
-
-const pieData = categoryData.map((item) => ({
-  name: item.name,
-  value: item.value,
-  color: item.color,
-}))
 
 export function UsageTrends() {
   return (
     <Card className="bg-card border-border">
       <CardHeader className="flex flex-row items-center justify-between pb-4">
         <div>
-          <CardTitle className="text-lg font-semibold text-foreground">Usage Trends</CardTitle>
-          <p className="text-sm text-muted-foreground mt-1">Your spending patterns and insights</p>
+          <CardTitle className="text-lg font-semibold text-foreground">이용 추이</CardTitle>
+          <p className="text-sm text-muted-foreground mt-1">지출 패턴과 인사이트를 확인하세요</p>
         </div>
         <div className="flex gap-2">
-          <Button variant="outline" size="sm">This Week</Button>
-          <Button variant="ghost" size="sm">This Month</Button>
+          <Button variant="outline" size="sm">이번 주</Button>
+          <Button variant="ghost" size="sm">이번 달</Button>
         </div>
       </CardHeader>
       <CardContent>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Category Breakdown */}
           <div>
-            <h4 className="text-sm font-medium text-foreground mb-4">Category Breakdown</h4>
+            <h4 className="text-sm font-medium text-foreground mb-4">카테고리별 비중</h4>
             <div className="space-y-3">
               {categoryData.map((category) => (
                 <div key={category.name} className="flex items-center gap-3">
@@ -97,7 +91,7 @@ export function UsageTrends() {
 
           {/* Weekly Spending Chart */}
           <div>
-            <h4 className="text-sm font-medium text-foreground mb-4">Weekly Spending</h4>
+            <h4 className="text-sm font-medium text-foreground mb-4">주간 지출</h4>
             <div className="h-[260px]">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={weeklyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
@@ -121,7 +115,7 @@ export function UsageTrends() {
                       borderRadius: "8px",
                       boxShadow: "0 4px 6px -1px rgba(0,0,0,0.1)",
                     }}
-                    formatter={(value: number) => [`$${value}`, "Spent"]}
+                    formatter={(value: number) => [`$${value}`, "지출"]}
                   />
                   <Bar dataKey="amount" radius={[6, 6, 0, 0]}>
                     {weeklyData.map((entry, index) => (
@@ -144,9 +138,9 @@ export function UsageTrends() {
               <ArrowUpRight className="h-4 w-4 text-accent" />
             </div>
             <div>
-              <h4 className="font-medium text-foreground">Spending Insight</h4>
+              <h4 className="font-medium text-foreground">지출 인사이트</h4>
               <p className="text-sm text-muted-foreground mt-0.5">
-                Your shopping expenses increased by 12% this month. Consider using cashback offers from recommended malls to save more.
+                이번 달 쇼핑 지출이 12% 늘었습니다. 추천 쇼핑몰의 캐시백 혜택을 활용해 절약해 보세요.
               </p>
             </div>
           </div>
