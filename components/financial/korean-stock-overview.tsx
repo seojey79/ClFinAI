@@ -38,6 +38,7 @@ function formatWon(n: number) {
 }
 
 type Top10Item = {
+  rank?: number
   code: string
   name: string
   price: number
@@ -56,7 +57,7 @@ type TopState =
   | { status: "success"; data: Top100Response; error?: undefined }
   | { status: "error"; data?: undefined; error: string }
 
-type SortKey = "change" | "changePercent" | "volume"
+type SortKey = "rank" | "change" | "changePercent" | "volume"
 type SortDir = "asc" | "desc"
 
 function formatAsOf(iso: string) {
@@ -273,6 +274,17 @@ export function KoreanStockOverview() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
+                <TableHead className="w-[72px] text-right">
+                  <button
+                    type="button"
+                    className="inline-flex items-center gap-1 text-right text-sm font-medium text-foreground/90 hover:text-foreground"
+                    onClick={() => setSort("rank")}
+                    title={`시총순위 ${sortLabel("rank")}`}
+                  >
+                    시총순위
+                    {sortKey === "rank" ? (sortDir === "asc" ? " ▲" : " ▼") : ""}
+                  </button>
+                </TableHead>
                 <TableHead className="w-[140px]">종목명</TableHead>
                 <TableHead className="text-right">종가</TableHead>
                 <TableHead className="text-right">
@@ -315,6 +327,9 @@ export function KoreanStockOverview() {
                 const up = s.change >= 0
                 return (
                   <TableRow key={s.code}>
+                    <TableCell className="text-right tabular-nums text-muted-foreground">
+                      {s.rank ?? "-"}
+                    </TableCell>
                     <TableCell>
                       <div className="font-medium text-foreground">{s.name}</div>
                       <div className="text-xs text-muted-foreground">{s.code}</div>

@@ -167,7 +167,8 @@ public class FinStockInfo {
         double changePercent = nums.size() > 2 ? parseDoubleLoose(nums.get(2)) : 0.0;
         long volume = nums.size() > 7 ? parseLongLoose(nums.get(7)) : 0;
 
-        items.add(new StockItem(code, name, price, change, changePercent, volume));
+        int rank = items.size() + 1; // 시가총액 순위 (페이지 순서 기준)
+        items.add(new StockItem(rank, code, name, price, change, changePercent, volume));
       }
     }
 
@@ -225,9 +226,10 @@ public class FinStockInfo {
     return sb.toString();
   }
 
-  private record StockItem(String code, String name, long price, long change, double changePercent, long volume) {
+  private record StockItem(int rank, String code, String name, long price, long change, double changePercent, long volume) {
     String toJson() {
       return "{"
+          + "\"rank\":" + rank + ","
           + "\"code\":\"" + jsonEscape(code) + "\","
           + "\"name\":\"" + jsonEscape(name) + "\","
           + "\"price\":" + price + ","
