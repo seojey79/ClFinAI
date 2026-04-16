@@ -10,10 +10,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.LocalDate;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -43,25 +43,19 @@ public class FinStockInfo {
     server.createContext("/api/health", exchange -> json(exchange, 200, """
         {"ok":true}
         """));
+    // 지수는 네이버 실시간 폴링 JSON — 요청마다 최신 반영 (HTML 스냅샷과 불일치 방지)
     server.createContext("/api/stock/today", exchange -> {
-      // 데모 응답 (실서비스에서는 외부 데이터 소스로 교체)
-      String today = LocalDate.now().toString();
-      json(exchange, 200, """
-          {
-            "asOf":"%s",
-            "market":"KRX",
-            "indices":[
-              {"name":"KOSPI","value":2650.12,"change":18.45,"changePercent":0.70},
-              {"name":"KOSDAQ","value":842.33,"change":-4.12,"changePercent":-0.49}
-            ]
-          }
-          """.formatted(today));
+      try {
+        MarketOverview m = fetchMarketOverviewFromNaver();
+        json(exchange, 200, m.toJson());
+      } catch (Exception e) {
+        System.err.println("/api/stock/today: " + e.getMessage());
+        json(exchange, 502, "{\"error\":\"" + jsonEscape(e.getMessage()) + "\"}");
+      }
     });
     server.createContext("/api/stock/top100", exchange -> json(exchange, 200, TOP100.toJson()));
 
-    server.start();
-
-    // 5분마다 네이버증권에서 시총 상위 100개 종목 스냅샷 수집
+    // 5분마다 네이버증권 시총 상위 100 (listen 전에 1회 실행)
     ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(r -> {
       Thread t = new Thread(r, "naver-stock-top100-fetcher");
       t.setDaemon(true);
@@ -76,8 +70,10 @@ public class FinStockInfo {
         System.err.println("[batch] failed to update top100: " + e.getMessage());
       }
     };
-    job.run(); // startup fetch
+    job.run();
     scheduler.scheduleAtFixedRate(job, 5, 5, TimeUnit.MINUTES);
+
+    server.start();
 
     System.out.println("Java API server listening on http://localhost:" + port);
     System.out.println("Endpoints:");
@@ -122,27 +118,124 @@ public class FinStockInfo {
     }
   }
 
+  /** 네이버 실시간 폴링 API(JSON, UTF-8) */
+  private static String fetchUtf8(String urlString) throws IOException {
+    URI uri = URI.create(urlString);
+    HttpRequest req = HttpRequest.newBuilder(uri)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) JavaHttpClient")
+        .header("Accept", "application/json, text/plain, */*")
+        .header("Referer", "https://finance.naver.com/")
+        .GET()
+        .build();
+    final HttpResponse<byte[]> res;
+    try {
+      res = HTTP.send(req, HttpResponse.BodyHandlers.ofByteArray());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IOException("interrupted", e);
+    }
+    if (res.statusCode() < 200 || res.statusCode() >= 300) {
+      throw new IOException("HTTP " + res.statusCode());
+    }
+    return new String(res.body(), StandardCharsets.UTF_8);
+  }
+
+  private static String fetchHtml(String urlString) throws IOException {
+    URI uri = URI.create(urlString);
+    HttpRequest req = HttpRequest.newBuilder(uri)
+        .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) JavaHttpClient")
+        .header("Accept", "text/html,application/xhtml+xml")
+        .header("Accept-Language", "ko-KR,ko;q=0.9,en;q=0.8")
+        .header("Referer", "https://finance.naver.com/")
+        .GET()
+        .build();
+    final HttpResponse<byte[]> res;
+    try {
+      res = HTTP.send(req, HttpResponse.BodyHandlers.ofByteArray());
+    } catch (InterruptedException e) {
+      Thread.currentThread().interrupt();
+      throw new IOException("interrupted", e);
+    }
+    if (res.statusCode() < 200 || res.statusCode() >= 300) {
+      throw new IOException("HTTP " + res.statusCode());
+    }
+    return new String(res.body(), java.nio.charset.Charset.forName("MS949"));
+  }
+
+  /**
+   * 브라우저와 동일한 실시간 지수 (HTML의 #now_value는 초기 스냅샷일 수 있음).
+   * nv,cv는 1/100 단위, cr은 퍼센트.
+   */
+  private static IndexRow parseIndexPollingJson(String json, String displayName) throws IOException {
+    Matcher m = Pattern.compile("\"nv\":(\\d+),\"cv\":(-?\\d+),\"cr\":(-?[0-9.]+)").matcher(json);
+    if (!m.find()) {
+      throw new IOException("polling nv/cv/cr not found for " + displayName);
+    }
+    double value = Long.parseLong(m.group(1)) / 100.0;
+    double change = Long.parseLong(m.group(2)) / 100.0;
+    double pct = Double.parseDouble(m.group(3));
+    return new IndexRow(displayName, value, change, pct);
+  }
+
+  private static long extractTradeValueMillionFromKospiPoll(String kospiPollJson) {
+    Matcher m = Pattern.compile("\"aa\":(\\d+)").matcher(kospiPollJson);
+    if (m.find()) {
+      return Long.parseLong(m.group(1));
+    }
+    return 0;
+  }
+
+  private static MarketOverview fetchMarketOverviewFromNaver() throws IOException {
+    String kospiPoll =
+        fetchUtf8("https://polling.finance.naver.com/api/realtime?query=SERVICE_INDEX:KOSPI");
+    IndexRow kospi = parseIndexPollingJson(kospiPoll, "코스피");
+    long tradeMillion = extractTradeValueMillionFromKospiPoll(kospiPoll);
+
+    String kosdaqPoll =
+        fetchUtf8("https://polling.finance.naver.com/api/realtime?query=SERVICE_INDEX:KOSDAQ");
+    IndexRow kosdaq = parseIndexPollingJson(kosdaqPoll, "코스닥");
+
+    String k200Poll =
+        fetchUtf8("https://polling.finance.naver.com/api/realtime?query=SERVICE_INDEX:KPI200");
+    IndexRow k200 = parseIndexPollingJson(k200Poll, "코스피200");
+
+    List<IndexRow> indices = new ArrayList<>();
+    indices.add(kospi);
+    indices.add(kosdaq);
+    indices.add(k200);
+
+    String kospiHtml = fetchHtml("https://finance.naver.com/sise/sise_index.naver?code=KOSPI");
+    int rise = 0;
+    int fall = 0;
+    Matcher mr = Pattern.compile("class=\"lst2\"[^>]*>.*?<a[^>]*><span>(\\d+)</span>", Pattern.DOTALL).matcher(kospiHtml);
+    if (mr.find()) {
+      rise = Integer.parseInt(mr.group(1));
+    }
+    Matcher mf = Pattern.compile("class=\"lst4\"[^>]*>.*?<a[^>]*><span>(\\d+)</span>", Pattern.DOTALL).matcher(kospiHtml);
+    if (mf.find()) {
+      fall = Integer.parseInt(mf.group(1));
+    }
+
+    List<InvestorRow> inv = new ArrayList<>();
+    Matcher mi = Pattern.compile("<dd class=\"dd\">([^<]+)<br><span class=\"(?:up|dn)\">([+\\-]?[0-9,]+)<span>억</span></span></dd>")
+        .matcher(kospiHtml);
+    while (mi.find() && inv.size() < 3) {
+      String label = mi.group(1).trim();
+      long v = parseLongLoose(mi.group(2));
+      String note = v >= 0 ? "순매수" : "순매도";
+      inv.add(new InvestorRow(label, v, note));
+    }
+
+    return new MarketOverview(OffsetDateTime.now().toString(), indices, tradeMillion, rise, fall, inv);
+  }
+
   private static StockSnapshot fetchTopFromNaver(int limit) throws Exception {
     int target = Math.max(1, Math.min(200, limit));
     List<StockItem> items = new ArrayList<>(target);
 
     for (int page = 1; page <= 10 && items.size() < target; page++) {
       URI uri = URI.create("https://finance.naver.com/sise/sise_market_sum.nhn?sosok=0&page=" + page);
-      HttpRequest req = HttpRequest.newBuilder(uri)
-          .header("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) JavaHttpClient")
-          .header("Accept", "text/html,application/xhtml+xml")
-          .header("Accept-Language", "ko-KR,ko;q=0.9,en;q=0.8")
-          .header("Referer", "https://finance.naver.com/")
-          .GET()
-          .build();
-
-      HttpResponse<byte[]> res = HTTP.send(req, HttpResponse.BodyHandlers.ofByteArray());
-      if (res.statusCode() < 200 || res.statusCode() >= 300) {
-        throw new IOException("HTTP " + res.statusCode());
-      }
-
-      // 네이버 증권 페이지는 보통 EUC-KR 계열이며, JVM에서는 MS949 디코딩이 안정적입니다.
-      String html = new String(res.body(), java.nio.charset.Charset.forName("MS949"));
+      String html = fetchHtml(uri.toString());
 
       String[] rows = html.split("(?i)<tr");
       for (String row : rows) {
@@ -224,6 +317,56 @@ public class FinStockInfo {
       }
     }
     return sb.toString();
+  }
+
+  private record IndexRow(String name, double value, double change, double changePercent) {
+    String toJson() {
+      return "{\"name\":\"" + jsonEscape(name) + "\",\"value\":"
+          + String.format(Locale.US, "%.2f", value)
+          + ",\"change\":" + String.format(Locale.US, "%.2f", change)
+          + ",\"changePercent\":" + String.format(Locale.US, "%.2f", changePercent) + "}";
+    }
+  }
+
+  private record InvestorRow(String label, long valueEok, String note) {
+    String toJson() {
+      return "{\"label\":\"" + jsonEscape(label) + "\",\"valueEok\":" + valueEok
+          + ",\"note\":\"" + jsonEscape(note) + "\"}";
+    }
+  }
+
+  private record MarketOverview(
+      String asOf,
+      List<IndexRow> indices,
+      long tradeValueMillion,
+      int riseCount,
+      int fallCount,
+      List<InvestorRow> investors) {
+    String toJson() {
+      StringBuilder sb = new StringBuilder(512);
+      sb.append("{\"asOf\":\"").append(jsonEscape(asOf)).append("\",\"market\":\"KRX\",\"tradeValueMillion\":")
+          .append(tradeValueMillion)
+          .append(",\"riseCount\":")
+          .append(riseCount)
+          .append(",\"fallCount\":")
+          .append(fallCount)
+          .append(",\"indices\":[");
+      for (int i = 0; i < indices.size(); i++) {
+        if (i > 0) {
+          sb.append(',');
+        }
+        sb.append(indices.get(i).toJson());
+      }
+      sb.append("],\"investors\":[");
+      for (int i = 0; i < investors.size(); i++) {
+        if (i > 0) {
+          sb.append(',');
+        }
+        sb.append(investors.get(i).toJson());
+      }
+      sb.append("]}");
+      return sb.toString();
+    }
   }
 
   private record StockItem(int rank, String code, String name, long price, long change, double changePercent, long volume) {

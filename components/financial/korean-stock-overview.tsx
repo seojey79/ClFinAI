@@ -8,14 +8,14 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Button } from "@/components/ui/button"
 import { ArrowDownRight, ArrowUpRight, LineChart, RefreshCw } from "lucide-react"
 
-/** 데모용 시세·거래 정보 (실서비스에서는 API로 교체) */
-const INDEX_SNAPSHOT = [
+/** Java API 미연결 시 표시용 (네이버 금융과 동일 레이아웃) */
+const INDEX_SNAPSHOT_FALLBACK = [
   { label: "코스피", value: 2650.12, change: 18.45, changePercent: 0.7 },
   { label: "코스닥", value: 842.33, change: -4.12, changePercent: -0.49 },
   { label: "코스피200", value: 345.67, change: 1.23, changePercent: 0.36 },
 ] as const
 
-const INVESTOR_FLOW = [
+const INVESTOR_FLOW_FALLBACK = [
   { label: "외국인", value: 1240, unit: "억원", note: "순매수" },
   { label: "기관", value: -452, unit: "억원", note: "순매도" },
   { label: "개인", value: -788, unit: "억원", note: "순매도" },
@@ -52,6 +52,34 @@ type Top100Response = {
   items: Top10Item[]
 }
 
+type MarketIndex = {
+  name: string
+  value: number
+  change: number
+  changePercent: number
+}
+
+type InvestorFlow = {
+  label: string
+  valueEok: number
+  note: string
+}
+
+type TodayOverviewResponse = {
+  asOf: string
+  market: string
+  tradeValueMillion: number
+  riseCount: number
+  fallCount: number
+  indices: MarketIndex[]
+  investors: InvestorFlow[]
+}
+
+type OverviewState =
+  | { status: "idle" | "loading"; data?: undefined; error?: undefined }
+  | { status: "success"; data: TodayOverviewResponse; error?: undefined }
+  | { status: "error"; data?: undefined; error: string }
+
 type TopState =
   | { status: "idle" | "loading"; data?: undefined; error?: undefined }
   | { status: "success"; data: Top100Response; error?: undefined }
@@ -74,6 +102,13 @@ function formatAsOf(iso: string) {
   }).format(d)
 }
 
+/** tradeValueMillion: 네이버 코스피 페이지의 거래대금(백만원) → 조 단위 문자열 */
+function formatTradeValueFromMillionWon(million: number) {
+  if (!million || million <= 0) return "—"
+  const jo = million / 1_000_000
+  return `약 ${jo.toLocaleString("ko-KR", { maximumFractionDigits: 2, minimumFractionDigits: 1 })}조 원`
+}
+
 export function KoreanStockOverview() {
   const asOfLabel = new Date().toLocaleDateString("ko-KR", {
     year: "numeric",
@@ -83,13 +118,14 @@ export function KoreanStockOverview() {
   })
 
   const [topState, setTopState] = useState<TopState>({ status: "idle" })
+  const [overviewState, setOverviewState] = useState<OverviewState>({ status: "idle" })
   const [sortKey, setSortKey] = useState<SortKey>("volume")
   const [sortDir, setSortDir] = useState<SortDir>("desc")
 
   useEffect(() => {
     let cancelled = false
 
-    const load = async () => {
+    const loadTop = async () => {
       if (!cancelled) setTopState({ status: "loading" })
       try {
         const res = await fetch("http://localhost:8080/api/stock/top100", { cache: "no-store" })
@@ -102,14 +138,66 @@ export function KoreanStockOverview() {
       }
     }
 
-    load()
-    const id = window.setInterval(load, 5 * 60 * 1000)
-
+    loadTop()
+    const id = window.setInterval(loadTop, 5 * 60 * 1000)
     return () => {
       cancelled = true
       window.clearInterval(id)
     }
   }, [])
+
+  /** 지수·거래대금은 네이버 폴링 API 기준이라 짧은 주기로 갱신 */
+  useEffect(() => {
+    let cancelled = false
+
+    const loadOverview = async () => {
+      if (!cancelled) setOverviewState((s) => (s.status === "idle" ? { status: "loading" } : s))
+      try {
+        const res = await fetch("http://localhost:8080/api/stock/today", { cache: "no-store" })
+        if (!res.ok) throw new Error(`HTTP ${res.status}`)
+        const json = (await res.json()) as TodayOverviewResponse
+        if (json.indices?.length >= 3 && json.investors?.length >= 3) {
+          if (!cancelled) setOverviewState({ status: "success", data: json })
+        } else if (!cancelled) {
+          setOverviewState({ status: "error", error: "empty overview" })
+        }
+      } catch (e) {
+        const message = e instanceof Error ? e.message : "unknown error"
+        if (!cancelled) setOverviewState({ status: "error", error: message })
+      }
+    }
+
+    loadOverview()
+    const id = window.setInterval(loadOverview, 20 * 1000)
+    return () => {
+      cancelled = true
+      window.clearInterval(id)
+    }
+  }, [])
+
+  const indexRows = useMemo(() => {
+    if (overviewState.status === "success" && overviewState.data.indices.length) {
+      return overviewState.data.indices.map((i) => ({
+        label: i.name,
+        value: i.value,
+        change: i.change,
+        changePercent: i.changePercent,
+      }))
+    }
+    return [...INDEX_SNAPSHOT_FALLBACK]
+  }, [overviewState])
+
+  const investorRows = useMemo(() => {
+    if (overviewState.status === "success" && overviewState.data.investors.length) {
+      return overviewState.data.investors.map((i) => ({
+        label: i.label,
+        value: i.valueEok,
+        unit: "억원" as const,
+        note: i.note,
+      }))
+    }
+    return [...INVESTOR_FLOW_FALLBACK]
+  }, [overviewState])
 
   const allItems = useMemo(() => {
     return topState.status === "success" && topState.data.items.length
@@ -150,23 +238,29 @@ export function KoreanStockOverview() {
             <div>
               <CardTitle className="text-lg font-semibold text-foreground">금일 한국 주식 거래 정보</CardTitle>
               <CardDescription className="mt-0.5">
-                {topState.status === "success"
-                  ? `기준: ${formatAsOf(topState.data.asOf)}`
-                  : asOfLabel
-                    ? `기준일: ${asOfLabel}`
-                    : "기준일 로딩 중…"}
+                {overviewState.status === "success"
+                  ? `기준: ${formatAsOf(overviewState.data.asOf)} · 네이버 금융`
+                  : topState.status === "success"
+                    ? `기준: ${formatAsOf(topState.data.asOf)}`
+                    : asOfLabel
+                      ? `기준일: ${asOfLabel}`
+                      : "기준일 로딩 중…"}
               </CardDescription>
             </div>
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="secondary" className="w-fit text-xs font-normal">
-              {topState.status === "loading"
+              {topState.status === "loading" || overviewState.status === "loading"
                 ? "시세 불러오는 중…"
-                : topState.status === "error"
-                  ? "Java 배치 연결 실패(임시 데이터)"
-                  : topState.status === "success"
-                    ? "5분마다 자동 갱신"
-                    : "대기 중"}
+                : topState.status === "error" && overviewState.status === "error"
+                  ? "Java API 연결 실패(임시 데이터)"
+                  : topState.status === "error"
+                    ? "시총 상위·임시 데이터"
+                    : overviewState.status === "error"
+                      ? "지수·시장요약·임시 데이터"
+                      : topState.status === "success" && overviewState.status === "success"
+                        ? "5분마다 자동 갱신 · 네이버 금융"
+                        : "대기 중"}
             </Badge>
             <Button
               type="button"
@@ -175,6 +269,7 @@ export function KoreanStockOverview() {
               className="h-8 gap-2"
               onClick={async () => {
                 setTopState({ status: "loading" })
+                setOverviewState({ status: "loading" })
                 try {
                   const res = await fetch("http://localhost:8080/api/stock/top100", { cache: "no-store" })
                   if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -183,6 +278,19 @@ export function KoreanStockOverview() {
                 } catch (e) {
                   const message = e instanceof Error ? e.message : "unknown error"
                   setTopState({ status: "error", error: message })
+                }
+                try {
+                  const res = await fetch("http://localhost:8080/api/stock/today", { cache: "no-store" })
+                  if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                  const json = (await res.json()) as TodayOverviewResponse
+                  if (json.indices?.length >= 3 && json.investors?.length >= 3) {
+                    setOverviewState({ status: "success", data: json })
+                  } else {
+                    setOverviewState({ status: "error", error: "empty overview" })
+                  }
+                } catch (e) {
+                  const message = e instanceof Error ? e.message : "unknown error"
+                  setOverviewState({ status: "error", error: message })
                 }
               }}
             >
@@ -196,7 +304,7 @@ export function KoreanStockOverview() {
         <div>
           <h3 className="mb-3 text-sm font-medium text-muted-foreground">주요 지수</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-            {INDEX_SNAPSHOT.map((idx) => {
+            {indexRows.map((idx) => {
               const up = idx.change >= 0
               return (
                 <div
@@ -231,17 +339,25 @@ export function KoreanStockOverview() {
           <h3 className="mb-3 text-sm font-medium text-muted-foreground">시장 요약</h3>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-xl border border-border bg-secondary/20 p-4">
-              <p className="text-xs text-muted-foreground">당일 거래대금 (유가증권)</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">약 12.5조 원</p>
+              <p className="text-xs text-muted-foreground">당일 거래대금 (유가증권 · 코스피)</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">
+                {overviewState.status === "success"
+                  ? formatTradeValueFromMillionWon(overviewState.data.tradeValueMillion)
+                  : "—"}
+              </p>
             </div>
             <div className="rounded-xl border border-border bg-secondary/20 p-4">
-              <p className="text-xs text-muted-foreground">상승 종목 / 하락 종목</p>
-              <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">428 / 412</p>
+              <p className="text-xs text-muted-foreground">상승 종목 / 하락 종목 (코스피)</p>
+              <p className="mt-1 text-lg font-semibold tabular-nums text-foreground">
+                {overviewState.status === "success"
+                  ? `${overviewState.data.riseCount.toLocaleString("ko-KR")} / ${overviewState.data.fallCount.toLocaleString("ko-KR")}`
+                  : "— / —"}
+              </p>
             </div>
             <div className="rounded-xl border border-border bg-secondary/20 p-4 sm:col-span-2">
-              <p className="text-xs text-muted-foreground">투자자별 순매매 (추정치)</p>
+              <p className="text-xs text-muted-foreground">투자자별 순매매 (코스피 · 네이버 금융)</p>
               <div className="mt-2 flex flex-wrap gap-3">
-                {INVESTOR_FLOW.map((f) => {
+                {investorRows.map((f) => {
                   const up = f.value >= 0
                   return (
                     <div
