@@ -119,6 +119,7 @@ export function KoreanStockOverview() {
 
   const [topState, setTopState] = useState<TopState>({ status: "idle" })
   const [overviewState, setOverviewState] = useState<OverviewState>({ status: "idle" })
+  const [manualRefreshPending, setManualRefreshPending] = useState(false)
   const [sortKey, setSortKey] = useState<SortKey>("volume")
   const [sortDir, setSortDir] = useState<SortDir>("desc")
 
@@ -126,7 +127,7 @@ export function KoreanStockOverview() {
     let cancelled = false
 
     const loadTop = async () => {
-      if (!cancelled) setTopState({ status: "loading" })
+      if (!cancelled) setTopState((s) => (s.status === "idle" ? { status: "loading" } : s))
       try {
         const res = await fetch("http://localhost:8080/api/stock/top100", { cache: "no-store" })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -250,9 +251,11 @@ export function KoreanStockOverview() {
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="secondary" className="w-fit text-xs font-normal">
-              {topState.status === "loading" || overviewState.status === "loading"
-                ? "시세 불러오는 중…"
-                : topState.status === "error" && overviewState.status === "error"
+              {manualRefreshPending
+                ? "즉시 갱신 중…"
+                : topState.status === "loading" || overviewState.status === "loading"
+                  ? "시세 불러오는 중…"
+                  : topState.status === "error" && overviewState.status === "error"
                   ? "Java API 연결 실패(임시 데이터)"
                   : topState.status === "error"
                     ? "시총 상위·임시 데이터"
@@ -267,34 +270,38 @@ export function KoreanStockOverview() {
               size="sm"
               variant="outline"
               className="h-8 gap-2"
+              disabled={manualRefreshPending}
               onClick={async () => {
-                setTopState({ status: "loading" })
-                setOverviewState({ status: "loading" })
+                setManualRefreshPending(true)
                 try {
-                  const res = await fetch("http://localhost:8080/api/stock/top100", { cache: "no-store" })
-                  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-                  const json = (await res.json()) as Top100Response
-                  setTopState({ status: "success", data: json })
-                } catch (e) {
-                  const message = e instanceof Error ? e.message : "unknown error"
-                  setTopState({ status: "error", error: message })
-                }
-                try {
-                  const res = await fetch("http://localhost:8080/api/stock/today", { cache: "no-store" })
-                  if (!res.ok) throw new Error(`HTTP ${res.status}`)
-                  const json = (await res.json()) as TodayOverviewResponse
-                  if (json.indices?.length >= 3 && json.investors?.length >= 3) {
-                    setOverviewState({ status: "success", data: json })
-                  } else {
-                    setOverviewState({ status: "error", error: "empty overview" })
+                  try {
+                    const res = await fetch("http://localhost:8080/api/stock/top100", { cache: "no-store" })
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                    const json = (await res.json()) as Top100Response
+                    setTopState({ status: "success", data: json })
+                  } catch (e) {
+                    const message = e instanceof Error ? e.message : "unknown error"
+                    setTopState({ status: "error", error: message })
                   }
-                } catch (e) {
-                  const message = e instanceof Error ? e.message : "unknown error"
-                  setOverviewState({ status: "error", error: message })
+                  try {
+                    const res = await fetch("http://localhost:8080/api/stock/today", { cache: "no-store" })
+                    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+                    const json = (await res.json()) as TodayOverviewResponse
+                    if (json.indices?.length >= 3 && json.investors?.length >= 3) {
+                      setOverviewState({ status: "success", data: json })
+                    } else {
+                      setOverviewState({ status: "error", error: "empty overview" })
+                    }
+                  } catch (e) {
+                    const message = e instanceof Error ? e.message : "unknown error"
+                    setOverviewState({ status: "error", error: message })
+                  }
+                } finally {
+                  setManualRefreshPending(false)
                 }
               }}
             >
-              <RefreshCw className="h-4 w-4" />
+              <RefreshCw className={`h-4 w-4 ${manualRefreshPending ? "animate-spin" : ""}`} />
               즉시 갱신
             </Button>
           </div>

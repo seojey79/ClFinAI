@@ -43,6 +43,10 @@ public class FinStockInfo {
     server.createContext("/api/health", exchange -> json(exchange, 200, """
         {"ok":true}
         """));
+    server.createContext("/api/lib-version", exchange -> {
+      String tag = "lib:" + Valiables.version;
+      json(exchange, 200, "{\"text\":\"" + jsonEscape(tag) + "\"}");
+    });
     // 지수는 네이버 실시간 폴링 JSON — 요청마다 최신 반영 (HTML 스냅샷과 불일치 방지)
     server.createContext("/api/stock/today", exchange -> {
       try {
@@ -78,6 +82,7 @@ public class FinStockInfo {
     System.out.println("Java API server listening on http://localhost:" + port);
     System.out.println("Endpoints:");
     System.out.println("  GET /api/health");
+    System.out.println("  GET /api/lib-version");
     System.out.println("  GET /api/stock/today");
     System.out.println("  GET /api/stock/top100");
   }

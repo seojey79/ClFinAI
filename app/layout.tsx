@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { Noto_Sans_KR } from 'next/font/google'
 import { Analytics } from '@vercel/analytics/next'
+import { LibVersionCorner } from '@/components/lib-version-corner'
 import './globals.css'
 
 const notoSansKr = Noto_Sans_KR({
@@ -41,6 +42,7 @@ export default function RootLayout({
     <html lang="ko" className="bg-background">
       <body className={`${notoSansKr.className} antialiased`}>
         {children}
+        <LibVersionCorner />
         {process.env.NODE_ENV === 'production' && <Analytics />}
       </body>
     </html>
