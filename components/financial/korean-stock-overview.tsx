@@ -1,6 +1,7 @@
 "use client"
 
 import { useEffect, useMemo, useState } from "react"
+import { getJavaApiBaseUrl } from "@/lib/java-api-base"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 import { Badge } from "@/components/ui/badge"
@@ -129,7 +130,7 @@ export function KoreanStockOverview() {
     const loadTop = async () => {
       if (!cancelled) setTopState((s) => (s.status === "idle" ? { status: "loading" } : s))
       try {
-        const res = await fetch("http://localhost:8080/api/stock/top100", { cache: "no-store" })
+        const res = await fetch(`${getJavaApiBaseUrl()}/api/stock/top100`, { cache: "no-store" })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const json = (await res.json()) as Top100Response
         if (!cancelled) setTopState({ status: "success", data: json })
@@ -154,7 +155,7 @@ export function KoreanStockOverview() {
     const loadOverview = async () => {
       if (!cancelled) setOverviewState((s) => (s.status === "idle" ? { status: "loading" } : s))
       try {
-        const res = await fetch("http://localhost:8080/api/stock/today", { cache: "no-store" })
+        const res = await fetch(`${getJavaApiBaseUrl()}/api/stock/today`, { cache: "no-store" })
         if (!res.ok) throw new Error(`HTTP ${res.status}`)
         const json = (await res.json()) as TodayOverviewResponse
         if (json.indices?.length >= 3 && json.investors?.length >= 3) {
@@ -275,7 +276,7 @@ export function KoreanStockOverview() {
                 setManualRefreshPending(true)
                 try {
                   try {
-                    const res = await fetch("http://localhost:8080/api/stock/top100", { cache: "no-store" })
+                    const res = await fetch(`${getJavaApiBaseUrl()}/api/stock/top100`, { cache: "no-store" })
                     if (!res.ok) throw new Error(`HTTP ${res.status}`)
                     const json = (await res.json()) as Top100Response
                     setTopState({ status: "success", data: json })
@@ -284,7 +285,7 @@ export function KoreanStockOverview() {
                     setTopState({ status: "error", error: message })
                   }
                   try {
-                    const res = await fetch("http://localhost:8080/api/stock/today", { cache: "no-store" })
+                    const res = await fetch(`${getJavaApiBaseUrl()}/api/stock/today`, { cache: "no-store" })
                     if (!res.ok) throw new Error(`HTTP ${res.status}`)
                     const json = (await res.json()) as TodayOverviewResponse
                     if (json.indices?.length >= 3 && json.investors?.length >= 3) {

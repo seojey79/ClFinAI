@@ -1,8 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-
-const JAVA_LIB_VERSION_URL = "http://localhost:8080/api/lib-version"
+import { getJavaApiBaseUrl } from "@/lib/java-api-base"
 
 export function LibVersionCorner() {
   const [label, setLabel] = useState<string | null>(null)
@@ -11,7 +10,7 @@ export function LibVersionCorner() {
     let cancelled = false
     const load = async () => {
       try {
-        const res = await fetch(JAVA_LIB_VERSION_URL, { cache: "no-store" })
+        const res = await fetch(`${getJavaApiBaseUrl()}/api/lib-version`, { cache: "no-store" })
         if (!res.ok) return
         const data = (await res.json()) as { text?: string }
         if (!cancelled && data.text) setLabel(data.text)

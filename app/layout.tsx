@@ -10,7 +10,7 @@ const notoSansKr = Noto_Sans_KR({
 })
 
 export const metadata: Metadata = {
-  title: '파이낸스허브 - 금융 대시보드',
+  title: 'ClFinAI · 파이낸스허브 - 금융 대시보드',
   description:
     '자산과 지출을 한눈에 보고, 맞춤 추천과 쇼핑 혜택을 관리하세요.',
   generator: 'v0.app',
